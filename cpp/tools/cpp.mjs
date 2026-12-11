@@ -98,11 +98,18 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     const configured = existsSync(join(buildDir, "build.ninja"));
     const current = existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp;
     if (configured && current) return;
+    // A changed stamp deletes the folder instead of `--fresh`: `--fresh` keeps Ninja's `.ninja_deps` and `.ninja_log`, whose
+    // absolute paths of an old checkout or CoreSDK location made the next build fail (found in the check queue's clone).
+    // The objects come back from sccache; `vcpkg_installed` is outside this folder and kept.
+    if (configured) {
+      console.log(`cpp: ${presetName} was configured with other tools or paths; deleting its build folder`);
+      rmSync(buildDir, { recursive: true, force: true });
+    }
     const query = requestTargetGraph(buildDir);
     mkdirSync(dirname(query), { recursive: true });
     writeFileSync(query, "");
     console.log(`cpp: configuring ${presetName} (vcpkg installs here; it waits while another session's install holds the PC's lock)`);
-    run("cmake", ["--preset", presetName, ...(configured ? ["--fresh"] : [])]);
+    run("cmake", ["--preset", presetName]);
     mkdirSync(buildDir, { recursive: true });
     writeFileSync(stampFile, stamp);
   };

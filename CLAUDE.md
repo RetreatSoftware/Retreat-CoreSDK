@@ -46,7 +46,7 @@ checkout. An Opus advisor reviewed this.
   `tidy`, `check-toolchain`, `sync-config`. It serves any repository's C++ folder (`main({ root, cppDir, coresdkCpp })`; tests: `cpp/tools/*.test.mjs`).
 - **Stale build folders:** a build folder configured from another source or build path (a moved queue clone) is deleted and configured again
   (`build_folder.mjs`); the stamp `retreat_toolchain.json` also holds the CoreSDK path, the presets and a hash of `cmake/{toolchains,triplets,vcpkg-ports}`,
-  so a pin bump or an edit under the override reconfigures with `--fresh` (CMake alone never re-reads a changed chainload toolchain or triplet).
+  so a pin bump or an edit under the override deletes the preset's build folder and configures again (CMake alone never re-reads a changed chainload toolchain or triplet, and `--fresh` keeps Ninja's `.ninja_deps` with the old absolute paths, which broke the queue clone's build: measured on the first engine submission).
 - **`.clang-format` / `.clang-tidy`:** canonical in `cpp/`; every other repository keeps a copy at its root (tools search only upwards).
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
 - **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including
