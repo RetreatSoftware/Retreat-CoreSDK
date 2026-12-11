@@ -34,7 +34,7 @@ const load = (file) => import(pathToFileURL(join(checksFolder(), file)).href);
 const { cppGates } = await load("cpp_gates.mjs");
 
 /** Where a change can alter the bits a simulation computes: the RNG, the compile flags, the pinned toolchain. */
-const SIMULATION_MATH = ["cpp/retreat_coresdk_rng/**", "cpp/cmake/**", "cpp/toolchain.json", "cpp/CMakePresets.json", "cpp/tools/toolchain.mjs", "migration/reference/rng_sequences.json"];
+const SIMULATION_MATH = ["cpp/retreat_coresdk_rng/**", "cpp/retreat_coresdk_math/**", "cpp/cmake/**", "cpp/toolchain.json", "cpp/CMakePresets.json", "cpp/tools/toolchain.mjs", "migration/reference/rng_sequences.json"];
 
 export const GATES = [
   // No `cargo fmt` gate: the frozen Rust crate was never rustfmt-formatted (its CI never ran fmt) and Rust is frozen for

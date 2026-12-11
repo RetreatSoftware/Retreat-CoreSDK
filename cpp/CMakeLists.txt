@@ -13,3 +13,4 @@ if(RETREAT_CORESDK_BUILD_TESTS)
 endif()
 
 add_subdirectory(retreat_coresdk_rng)
+add_subdirectory(retreat_coresdk_math)

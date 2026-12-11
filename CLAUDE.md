@@ -21,7 +21,7 @@ Cargo workspace (`Cargo.toml`); one small crate per area under `crates/`:
 
 - `cpp/` — the C++ side: `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `toolchain.json` (the pins of the whole PC), the canonical
   `.clang-format` and `.clang-tidy`, `cmake/` (`retreat_targets.cmake`, `toolchains/`, `triplets/`, `vcpkg-ports/`), `tools/` (`cpp.mjs` and its
-  parts, with their `*.test.mjs`) and one folder per library: `retreat_coresdk_rng/` (SplitMix64, `retreat::coresdk_rng::RetreatRng`).
+  parts, with their `*.test.mjs`) and one folder per library: `retreat_coresdk_rng/` (SplitMix64, `retreat::coresdk_rng::RetreatRng`) and `retreat_coresdk_math/` (deterministic math, below).
 - `scripts/cpp/cpp.mjs` (the shim), `scripts/verify/all.mjs` (the whole check, run by the check queue), `migration/reference/` (golden output of the
   frozen Rust crate, captured by task G; `rng_sequences.json` is read by the C++ RNG test).
 
@@ -51,7 +51,7 @@ checkout. An Opus advisor reviewed this.
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
 - **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including
   `cpp_release_native` and `cpp_release_web` (`test native-release` / `web-release`): from risk medium, and at **low** when a changed file is under a
-  `simulationMath` path (here `cpp/retreat_coresdk_rng/**`, `cpp/cmake/**`, `cpp/toolchain.json`). CoreSDK's changes to tooling are risk **high**
+  `simulationMath` path (here `cpp/retreat_coresdk_rng/**`, `cpp/retreat_coresdk_math/**`, `cpp/cmake/**`, `cpp/toolchain.json`). CoreSDK's changes to tooling are risk **high**
   (every repository depends on them). CI job `cpp` runs the same checks as the engine's, plus both release builds.
 - **`retreat_coresdk_rng`:** same algorithm and meaning as the Rust crate; `RetreatRng::from_seed/next_u64/next_f32/range_f32`, equality and copy (rollback
   snapshots it). Rust panics on an invalid `range_f32`; C++ returns `std::unexpected(RngError::InvalidRange)` without advancing the generator. The
@@ -60,6 +60,38 @@ checkout. An Opus advisor reviewed this.
   `web-release`. Rust tests replaced: listed at the top of `tests/rng_test.cpp`. The folder is `retreat_coresdk_rng/` (the naming rule), not the
   `cpp/retreat_rng/` of the task text.
 - **The engine's `retreat_engine_probe`** (toolchain proof: contraction, `/GF-`) stays in the engine; it is not CoreSDK code.
+
+## C++ math (`cpp/retreat_coresdk_math/`, task P1, 2026-12-11)
+
+Namespace `retreat::coresdk_math`, target `retreat_coresdk_math`. The deterministic math of simulation **and** gameplay (the orchestrator put it
+here, not in the engine, because gameplay needs it too). An Opus advisor reviewed the design; its changes are in.
+
+- **Files (one job each):** `scalar.hpp` (`min_of`, `max_of`, `clamp`, `abs_of`, `to_i32_truncated|rounded|floor`), `vec3.hpp`, `quat.hpp` (with `Axes`,
+  `axes_of`, `integrate`, `quat_from_axis_angle`), `mat3.hpp` (row-major; `rotate_diagonal`, `mat3_from_quat`), `trig.hpp` + `src/trig.cpp`,
+  `float_env.hpp` + `src/float_env.cpp`. Value types have constructors (tidy forbids positional aggregate init). No `Vec2` yet: add it with its first user.
+- **Trig names are `sine`, `cosine`, `sine_cosine`, `arctangent`, `arctangent2`, `arcsine`, `arccosine`, never `sin`/`cos`/`atan2`.** An unqualified `sin(x)`
+  inside a namespace can silently find the C library's `::sin` from `<math.h>`; these names exist in no standard header. (The root `CLAUDE.md` rule that
+  names `sin`/`cos`/`atan2` means these.) Simulation code never calls `std::sin|cos|tan|atan|asin|acos|exp|pow|fmin|fmax|lerp|hypot` or their `*f` forms.
+- **How trig is computed:** in `double` with only `+ - * / ` (correctly rounded everywhere), fixed operation order, rounded once to float: Cody-Waite
+  reduction with pi/2 in three pieces (two 32-bit pieces, so `k * piece` is exact for |k| < 2^21), Taylor kernels (sin to r^15, cos to r^16), atan by a
+  pi/8 reduction and a 24-term series. **Domain:** `|angle| <= max_angle_radians` (1e6). Outside it, and for NaN/infinite input, the result is the one
+  constant NaN `math_nan()` (bits `0x7fc00000`; x86's own NaN has the sign bit set, wasm's does not, so a computed NaN would differ by target).
+  `arcsine`/`arccosine` of |x| > 1 are NaN as in libm (clamp before, when rounding can push a dot product past 1). `arctangent2` zeros follow libm
+  (`atan2(+0, -x) = pi`). Non-finite `arctangent2` input gives NaN.
+- **Accuracy (tested against the C library in double):** within 1 float ulp of the exact value, for sine/cosine over |angle| up to 1e6, near multiples of
+  pi/2, for atan/atan2/asin/acos on grids. **Rust differences:** the Rust build called `bevy::math::ops` (libm: within 1 ulp too, but not always the same
+  float), so a gameplay value can differ from a Rust golden in the last bit. Compare golden values with a tolerance of a few ulp; never record a C++ value
+  as the Rust one. Not provided (add with a user): `exp`, `pow`, `tan`, `hypot`.
+- **Float to int** clamps to the int range and maps NaN to 0 (`to_i32_*`); `to_i32_rounded` breaks ties away from zero; `to_i32_floor` is the grid-cell function.
+  `min_of(a, b)` is `b < a ? b : a`, `max_of` is `a < b ? b : a`, `clamp` keeps a NaN `v`.
+- **Float environment:** `check_float_environment()` reads MXCSR (x86-64) and fails on flush-to-zero, denormals-are-zero or a changed rounding mode, with
+  a message that says what to do; it never sets the register. A simulation step calls it first. Always ok on wasm.
+- **Header-only inline operators compile with the consumer's flags:** `-ffp-contract=off` (set by `retreat_apply_options`) must stay on and `-mfma` off in
+  every consumer, or `a * b + c` fuses and bits differ from wasm.
+- **Tests:** `retreat_coresdk_math_test` (scalar, vector, quaternion, trig, float environment). `Trig.ResultsAreBitIdenticalOnEveryTarget` hashes 240000 results
+  and is equal on `native-debug`, `native-release`, `native-asan`, `web-dev` and `web-release` (checked by running all five, 2026-12-11); re-record the
+  constant only for an intended change, with the reason in the commit. Not done: a grep gate that bans the C library calls above in simulation folders
+  (a review rule until then).
 
 ## Decisions
 
