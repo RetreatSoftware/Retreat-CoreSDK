@@ -3,8 +3,8 @@
 //
 // A changed file belongs to the targets of the nearest folder above it that declares targets; its tests
 // are the test executables of those targets and of every target that links them. A C++ file outside
-// every such folder (the root CMakeLists, the presets, `coresdk.pin`) runs all. `.md` and `.mjs` files
-// cannot change what C++ builds, so they select nothing.
+// every such folder (the root CMakeLists, the presets, `coresdk.pin`) runs all. `.md` files and `*.test.mjs` tests cannot change what C++ builds, so they
+// select nothing; the other `.mjs` tools (toolchain setup) are outside every library, so they run all.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,12 @@ const TEST_SUFFIX = "_test";
 
 /** The changed repository paths under `cppName` (the repository's C++ folder name) that can change what C++ builds or does. */
 export function cppChanges(changed, cppName) {
-  return changed.filter((path) => path.startsWith(`${cppName}/`) && !path.endsWith(".md") && !path.endsWith(".mjs"));
+  return changed.filter((path) => path.startsWith(`${cppName}/`) && !path.endsWith(".md") && !isToolTestOrShim(path));
+}
+
+/** A `.mjs` test or a tool of a repository that does not set up compiles (`.mjs` elsewhere under the C++ folder can: tools). */
+function isToolTestOrShim(path) {
+  return path.endsWith(".test.mjs");
 }
 
 /**

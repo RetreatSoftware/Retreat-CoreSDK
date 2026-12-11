@@ -15,7 +15,7 @@ const targets = [
 ];
 
 test("Rust, documentation and other folders are not C++ changes", () => {
-  assert.deepEqual(cppChanges(["crates/x/src/lib.rs", "engine/README.md", "scripts/web/a.mjs", "engine/tools/x.mjs"], "engine"), []);
+  assert.deepEqual(cppChanges(["crates/x/src/lib.rs", "engine/README.md", "scripts/web/a.mjs", "engine/tools/x.test.mjs"], "engine"), []);
   assert.deepEqual(selectTests(["CLAUDE.md"], targets, "engine"), { all: false, tests: [] });
 });
 
@@ -25,7 +25,7 @@ test("a library's change runs its tests and the tests of what links it", () => {
 });
 
 test("a change outside every library runs all tests", () => {
-  for (const path of ["engine/CMakeLists.txt", "engine/CMakePresets.json", "engine/vcpkg.json", "engine/coresdk.pin"]) {
+  for (const path of ["engine/CMakeLists.txt", "engine/CMakePresets.json", "engine/vcpkg.json", "engine/coresdk.pin", "engine/tools/toolchain.mjs"]) {
     assert.deepEqual(selectTests([path], targets, "engine"), { all: true }, path);
   }
 });

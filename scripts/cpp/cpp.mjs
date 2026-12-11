@@ -17,9 +17,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cppDir = join(root, CPP_FOLDER);
 const pinFile = join(cppDir, "coresdk.pin");
 
+class CppToolError extends Error {}
+
 function fail(message) {
-  console.error(`cpp: ${message}`);
-  process.exit(1);
+  throw new CppToolError(message);
 }
 
 function git(args, cwd) {
@@ -43,7 +44,9 @@ function coresdkCpp() {
   const override = process.env.RETREAT_CORESDK_DIR;
   if (override) {
     console.log(`cpp: using the CoreSDK checkout ${override} (RETREAT_CORESDK_DIR) instead of the pin; the check queue refuses this`);
-    return join(override, "cpp");
+    const checkout = resolve(override);
+    if (!existsSync(join(checkout, "cpp", "tools", "cpp.mjs"))) fail(`RETREAT_CORESDK_DIR ${checkout} has no cpp/tools/cpp.mjs: point it at a Retreat-CoreSDK checkout`);
+    return join(checkout, "cpp");
   }
   const { url, commit } = readPin();
   const cache = process.env.RETREAT_CORESDK_CACHE || "C:/retreat-tools/coresdk";
@@ -54,9 +57,14 @@ function coresdkCpp() {
   console.log(`cpp: fetching CoreSDK ${commit.slice(0, 12)} from ${url}`);
   rmSync(temporary, { recursive: true, force: true });
   mkdirSync(temporary, { recursive: true });
-  git(["init", "--quiet"], temporary);
-  git(["fetch", "--quiet", "--depth", "1", url, commit], temporary);
-  git(["checkout", "--quiet", "FETCH_HEAD"], temporary);
+  try {
+    git(["init", "--quiet"], temporary);
+    git(["fetch", "--quiet", "--depth", "1", url, commit], temporary);
+    git(["checkout", "--quiet", "FETCH_HEAD"], temporary);
+  } catch (error) {
+    rmSync(temporary, { recursive: true, force: true });
+    throw error;
+  }
   try {
     renameSync(temporary, target);
   } catch (error) {
@@ -66,6 +74,13 @@ function coresdkCpp() {
   return join(target, "cpp");
 }
 
-const coresdk = coresdkCpp();
+let coresdk;
+try {
+  coresdk = coresdkCpp();
+} catch (error) {
+  if (!(error instanceof CppToolError)) throw error;
+  console.error(`cpp: ${error.message}`);
+  process.exit(1);
+}
 const { main } = await import(pathToFileURL(join(coresdk, "tools", "cpp.mjs")).href);
 process.exit(await main({ root, cppDir, coresdkCpp: coresdk, argv: process.argv.slice(2) }));
