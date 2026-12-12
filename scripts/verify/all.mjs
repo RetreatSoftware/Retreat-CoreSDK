@@ -43,7 +43,7 @@ export const GATES = [
   { name: "clippy", pool: "cargo", uses: ["target-debug"], run: ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"] },
   { name: "wasm32", pool: "cargo", mode: "both", uses: ["target-wasm32-debug"], run: ["cargo", "check", "--workspace", "--target", "wasm32-unknown-unknown"] },
   { name: "node_tests", pool: "tool", mode: "both", run: ["node", "--test", "cpp/tools/*.test.mjs"] },
-  ...cppGates({ simulationMath: SIMULATION_MATH }),
+  ...cppGates({ simulationMath: SIMULATION_MATH, simulationFolders: ["cpp/retreat_coresdk_math"] }),
 ];
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {

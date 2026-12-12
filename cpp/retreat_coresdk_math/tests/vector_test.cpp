@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "retreat_coresdk_math/mat3.hpp"
+#include "retreat_coresdk_math/vec2.hpp"
 #include "retreat_coresdk_math/vec3.hpp"
 
 namespace {
@@ -33,6 +34,13 @@ TEST(Vec3, ComponentFunctions) {
     EXPECT_EQ(min_of(Vec3(1.0F, 5.0F, 3.0F), Vec3(2.0F, 4.0F, 3.0F)), Vec3(1.0F, 4.0F, 3.0F));
     EXPECT_EQ(max_of(Vec3(1.0F, 5.0F, 3.0F), Vec3(2.0F, 4.0F, 3.0F)), Vec3(2.0F, 5.0F, 3.0F));
     EXPECT_EQ(lerp(Vec3(0.0F, 0.0F, 0.0F), Vec3(2.0F, 4.0F, 6.0F), 0.5F), Vec3(1.0F, 2.0F, 3.0F));
+}
+
+TEST(Vec2, ValuesAndEquality) {
+    EXPECT_EQ(Vec2(), Vec2(0.0F, 0.0F));
+    EXPECT_EQ(Vec2(1.0F, 2.0F).y, 2.0F);
+    EXPECT_EQ(UVec2(3, 4), UVec2(3, 4));
+    EXPECT_FALSE(UVec2(3, 4) == UVec2(4, 3));
 }
 
 TEST(Mat3, MultiplyTransposeAndDiagonal) {

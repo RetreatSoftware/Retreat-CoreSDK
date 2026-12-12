@@ -68,7 +68,7 @@ here, not in the engine, because gameplay needs it too). An Opus advisor reviewe
 
 - **Files (one job each):** `scalar.hpp` (`min_of`, `max_of`, `clamp`, `abs_of`, `to_i32_truncated|rounded|floor`), `vec3.hpp`, `quat.hpp` (with `Axes`,
   `axes_of`, `integrate`, `quat_from_axis_angle`), `mat3.hpp` (row-major; `rotate_diagonal`, `mat3_from_quat`), `trig.hpp` + `src/trig.cpp`,
-  `float_env.hpp` + `src/float_env.cpp`. Value types have constructors (tidy forbids positional aggregate init). No `Vec2` yet: add it with its first user.
+  `float_env.hpp` + `src/float_env.cpp`. Value types have constructors (tidy forbids positional aggregate init). `vec2.hpp` (`Vec2`, `UVec2`: plain values, first user the navigation grid).
 - **Trig names are `sine`, `cosine`, `sine_cosine`, `arctangent`, `arctangent2`, `arcsine`, `arccosine`, never `sin`/`cos`/`atan2`.** An unqualified `sin(x)`
   inside a namespace can silently find the C library's `::sin` from `<math.h>`; these names exist in no standard header. (The root `CLAUDE.md` rule that
   names `sin`/`cos`/`atan2` means these.) Simulation code never calls `std::sin|cos|tan|atan|asin|acos|exp|pow|fmin|fmax|lerp|hypot` or their `*f` forms.
