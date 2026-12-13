@@ -36,6 +36,9 @@ const { cppGates } = await load("cpp_gates.mjs");
 /** Where a change can alter the bits a simulation computes: the RNG, the compile flags, the pinned toolchain. */
 const SIMULATION_MATH = ["cpp/retreat_coresdk_rng/**", "cpp/retreat_coresdk_math/**", "cpp/cmake/**", "cpp/toolchain.json", "cpp/CMakePresets.json", "cpp/tools/toolchain.mjs", "migration/reference/rng_sequences.json"];
 
+/** The gates of the frozen Rust crate: skipped when no Rust input changed (engine `scripts/checks/rust_inputs.mjs`). */
+export const RUST_GATES = ["test", "clippy", "wasm32"];
+
 export const GATES = [
   // No `cargo fmt` gate: the frozen Rust crate was never rustfmt-formatted (its CI never ran fmt) and Rust is frozen for
   // the C++ migration (root CLAUDE.md), so formatting it would be an edit. CI runs `cargo test` and the wasm32 check only.
@@ -48,5 +51,5 @@ export const GATES = [
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
   const { runChecks } = await load("run_checks.mjs");
-  process.exit(await runChecks({ root: ROOT, entries: GATES, argv: process.argv.slice(2), title: "checks" }));
+  process.exit(await runChecks({ root: ROOT, entries: GATES, frozenRust: RUST_GATES, argv: process.argv.slice(2), title: "checks" }));
 }
