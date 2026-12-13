@@ -10,6 +10,20 @@ export function normalizePath(path) {
   return path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
 }
 
+/**
+ * The first dependency in `ninja -t deps` output that lies in another checkout's `build/vcpkg_installed`, or null.
+ * Each C++ folder has its own, so such a path means the dependency file was not written by this build.
+ */
+export function foreignDependency(depsText, cppDir) {
+  const own = `${normalizePath(cppDir)}/build/`;
+  for (const line of depsText.split("\n")) {
+    if (!line.startsWith(" ")) continue;
+    const path = normalizePath(line.trim());
+    if (path.includes("/build/vcpkg_installed/") && !path.startsWith(own)) return line.trim();
+  }
+  return null;
+}
+
 /** The value of `name` in the text of a CMakeCache.txt (`NAME:TYPE=value`), or null. */
 export function cacheValue(cacheText, name) {
   const match = new RegExp(`^${name}:[A-Z]+=(.*)$`, "m").exec(cacheText);

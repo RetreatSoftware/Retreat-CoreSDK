@@ -47,6 +47,9 @@ checkout. An Opus advisor reviewed this.
 - **Stale build folders:** a build folder configured from another source or build path (a moved queue clone) is deleted and configured again
   (`build_folder.mjs`); the stamp `retreat_toolchain.json` also holds the CoreSDK path, the presets and a hash of `cmake/{toolchains,triplets,vcpkg-ports}`,
   so a pin bump or an edit under the override deletes the preset's build folder and configures again (CMake alone never re-reads a changed chainload toolchain or triplet, and `--fresh` keeps Ninja's `.ninja_deps` with the old absolute paths, which broke the queue clone's build: measured on the first engine submission).
+- **No sccache direct mode** (task U3, 2026-12-13): `cpp.mjs` sets `SCCACHE_DIRECT=false`. A direct hit replays the stored dependency file, so a
+  checkout got the header paths of whoever compiled first: missed rebuilds, and in the queue clone "Filename longer than 260 characters". `build`
+  also fails, naming the file, when a preset depends on another checkout's `build/vcpkg_installed`.
 - **`.clang-format` / `.clang-tidy`:** canonical in `cpp/`; every other repository keeps a copy at its root (tools search only upwards).
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
 - **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including

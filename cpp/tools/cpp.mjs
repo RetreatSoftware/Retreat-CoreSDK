@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-import { hashFolders, staleReason } from "./build_folder.mjs";
+import { foreignDependency, hashFolders, staleReason } from "./build_folder.mjs";
 import { DEFAULT_BASE, changedFiles } from "./changed_files.mjs";
 import { cppChanges, readTargets, requestTargetGraph, selectTests } from "./changed_tests.mjs";
 import { buildEnvironment, probeToolchain, readPins, toolchainProblems } from "./toolchain.mjs";
@@ -64,6 +64,10 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
   const { env } = buildEnvironment(pins);
   // The presets read this for the triplets, the chainload toolchain and the overlay ports.
   env.RETREAT_CORESDK_CPP = coresdkCpp.replaceAll("\\", "/");
+  // sccache's direct mode replays the dependency file of whoever compiled first: after a hit from another checkout
+  // (SCCACHE_BASEDIRS) Ninja watched that checkout's headers, and failed once its path was too long. With it off
+  // sccache preprocesses here, which writes this checkout's paths.
+  env.SCCACHE_DIRECT = "false";
 
   const run = (executable, args, cwd = cppDir) => {
     const result = spawnSync(executable, args, { cwd, env, stdio: "inherit", windowsHide: true });
@@ -114,9 +118,24 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     writeFileSync(stampFile, stamp);
   };
 
+  /** Fails when the preset's recorded dependencies name another checkout's build folder: Ninja would watch that. */
+  const checkDependencies = (presetName) => {
+    const buildDir = join(cppDir, "build", presetName);
+    if (!existsSync(join(buildDir, ".ninja_deps"))) return;
+    const result = spawnSync("ninja", ["-t", "deps"], { cwd: buildDir, env, encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true });
+    if (result.status !== 0) fail(`ninja -t deps failed in ${buildDir}: ${result.stderr || result.error?.message}`);
+    const foreign = foreignDependency(result.stdout, cppDir);
+    if (foreign) {
+      fail(`${presetName} depends on a file of another checkout: ${foreign}. A compile cache replayed its dependency file. ` +
+        `Delete ${buildDir} and build again (engine CLAUDE.md "C++ verification").`);
+    }
+  };
+
   const build = (presetName) => {
     configure(presetName);
+    checkDependencies(presetName);
     run("cmake", ["--build", "--preset", presetName]);
+    checkDependencies(presetName);
   };
 
   /** Tracked and new C++ files with one of these extensions under the C++ folder (build/ is ignored by git). */
