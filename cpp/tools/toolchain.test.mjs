@@ -57,3 +57,21 @@ test("the dawn overlay port is the pinned vcpkg's port plus the GLSL writer", as
     assert.equal(ours, read(port, file), `${file} differs: copy the port again and re-add the GLSL writer line`);
   }
 });
+
+test("the usrsctp overlay port is the pinned vcpkg's port plus the data chunk patch", async (context) => {
+  const { readdirSync, readFileSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const overlay = fileURLToPath(new URL("../cmake/vcpkg-ports/usrsctp", import.meta.url));
+  const port = join(locations(pins).vcpkg, "ports", "usrsctp");
+  if (!existsSync(port)) return context.skip("no vcpkg on this machine");
+  const read = (folder, file) => readFileSync(join(folder, file), "utf8").replaceAll("\r\n", "\n");
+  const added = ["900-data-chunk-validation.patch", "README.md"];
+  assert.deepEqual(readdirSync(overlay).sort(), [...readdirSync(port), ...added].sort());
+  for (const file of readdirSync(port)) {
+    const ours = read(overlay, file)
+      .replace(/^[ \t]*900-data-chunk-validation\.patch.*\n/m, "")
+      .replace('"port-version": 5', '"port-version": 4');
+    assert.equal(ours, read(port, file), `${file} differs: copy the port again and re-add the patch line and port-version`);
+  }
+});

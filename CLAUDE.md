@@ -59,6 +59,9 @@ checkout. An Opus advisor reviewed this.
   wasm test, which cannot see files) and every sequence matches bit for bit on `native-debug`, `native-release`, `native-asan`, `web-dev`,
   `web-release`. Rust tests replaced: listed at the top of `tests/rng_test.cpp`. The folder is `retreat_coresdk_rng/` (the naming rule), not the
   `cpp/retreat_rng/` of the task text.
+- **Overlay ports** (`cpp/cmake/vcpkg-ports/`): `dawn` (GLSL writer; engine `CLAUDE.md` "C++ renderer") and `usrsctp` (task U3, 2026-12-13:
+  upstream patch 1330843, because 0.9.5.0 aborts a browser client's connection under packet loss; why and when to drop it: the port's
+  `README.md`). Each has a test in `toolchain.test.mjs` that compares it with the pinned vcpkg's port.
 - **The engine's `retreat_engine_probe`** (toolchain proof: contraction, `/GF-`) stays in the engine; it is not CoreSDK code.
 
 ## C++ math (`cpp/retreat_coresdk_math/`, task P1, 2026-12-11)
