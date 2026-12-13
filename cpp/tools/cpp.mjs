@@ -7,7 +7,8 @@
 //   node scripts/cpp/cpp.mjs test-changed [<base>]  native-debug: only the tests a change since <base>
 //                                                   (default origin/main) can reach; nothing without C++ changes
 //   node scripts/cpp/cpp.mjs format | format-check  clang-format (check also compares the config copies)
-//   node scripts/cpp/cpp.mjs tidy                   clang-tidy over every C++ source (configures native-debug)
+//   node scripts/cpp/cpp.mjs tidy [--no-cache]      clang-tidy over every C++ source (configures native-debug), at full
+//                                                   width; unchanged sources that passed are not re-checked (tidy.mjs)
 //   node scripts/cpp/cpp.mjs check-toolchain        says what to install; changes nothing
 //   node scripts/cpp/cpp.mjs sync-config            copies CoreSDK's .clang-format/.clang-tidy to the repository root
 import { spawnSync } from "node:child_process";
@@ -18,11 +19,12 @@ import { dirname, join, relative, resolve } from "node:path";
 import { foreignDependency, hashFolders, staleReason } from "./build_folder.mjs";
 import { DEFAULT_BASE, changedFiles } from "./changed_files.mjs";
 import { cppChanges, readTargets, requestTargetGraph, selectTests } from "./changed_tests.mjs";
+import { runTidy } from "./tidy.mjs";
 import { buildEnvironment, probeToolchain, readPins, toolchainProblems } from "./toolchain.mjs";
 
 export const PRESETS = ["native-debug", "native-release", "native-asan", "web-dev", "web-release"];
 const CONFIG_FILES = [".clang-format", ".clang-tidy"];
-const USAGE = `usage: cpp.mjs build|test <${PRESETS.join("|")}> | test-changed [<base>] | format | format-check | tidy | check-toolchain | sync-config`;
+const USAGE = `usage: cpp.mjs build|test <${PRESETS.join("|")}> | test-changed [<base>] | format | format-check | tidy [--no-cache] | check-toolchain | sync-config`;
 
 /**
  * `root`: the repository root; `cppDir`: its C++ folder (absolute: engine/, cpp/, modules/, ...);
@@ -160,6 +162,7 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     });
 
   const llvmBin = join(env.RETREAT_LLVM_ROOT, "bin");
+  if (command === "tidy" && preset !== undefined && preset !== "--no-cache") fail(USAGE);
   if (command === "build" || command === "test") {
     if (!PRESETS.includes(preset)) fail(USAGE);
     build(preset);
@@ -194,7 +197,8 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     const files = all.filter((file) => compiled.has(resolve(root, file).toLowerCase()));
     // Web-only files (Emscripten headers) have no native compile entry. Named, so none is skipped silently.
     for (const file of all) if (!files.includes(file)) console.log(`cpp: tidy skips ${file} (not compiled natively)`);
-    run(join(llvmBin, "clang-tidy.exe"), ["-p", database, "--quiet", ...files], root);
+    const failed = await runTidy({ root, database, files, llvmBin, llvmVersion: pins.llvm, env, useCache: preset !== "--no-cache" });
+    if (failed.length > 0) fail(`clang-tidy failed on ${failed.length} file(s)`);
   } else if (command === "sync-config") {
     for (const { copy, canonical } of configCopies()) copyFileSync(canonical, copy);
     console.log(`cpp: ${configCopies().length} config file(s) copied from ${coresdkCpp}`);

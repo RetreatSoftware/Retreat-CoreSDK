@@ -43,13 +43,26 @@ checkout. An Opus advisor reviewed this.
   `origin/main` commit in the consumer's `coresdk.pin` (never a local-only commit: the queue and CI fetch from GitHub), then submit the consumer.
 - **The shim** `scripts/cpp/cpp.mjs` is the same file in every repository (only `CPP_FOLDER` differs) and holds no logic besides finding CoreSDK, so
   an old commit runs the tooling of its own pin. The tool is `cpp/tools/cpp.mjs`: `build|test <preset>`, `test-changed`, `format`, `format-check`,
-  `tidy`, `check-toolchain`, `sync-config`. It serves any repository's C++ folder (`main({ root, cppDir, coresdkCpp })`; tests: `cpp/tools/*.test.mjs`).
+  `tidy [--no-cache]`, `check-toolchain`, `sync-config`. It serves any repository's C++ folder (`main({ root, cppDir, coresdkCpp })`; tests: `cpp/tools/*.test.mjs`).
 - **Stale build folders:** a build folder configured from another source or build path (a moved queue clone) is deleted and configured again
   (`build_folder.mjs`); the stamp `retreat_toolchain.json` also holds the CoreSDK path, the presets and a hash of `cmake/{toolchains,triplets,vcpkg-ports}`,
   so a pin bump or an edit under the override deletes the preset's build folder and configures again (CMake alone never re-reads a changed chainload toolchain or triplet, and `--fresh` keeps Ninja's `.ninja_deps` with the old absolute paths, which broke the queue clone's build: measured on the first engine submission).
 - **No sccache direct mode** (task U3, 2026-12-13): `cpp.mjs` sets `SCCACHE_DIRECT=false`. A direct hit replays the stored dependency file, so a
   checkout got the header paths of whoever compiled first: missed rebuilds, and in the queue clone "Filename longer than 260 characters". `build`
   also fails, naming the file, when a preset depends on another checkout's `build/vcpkg_installed`.
+- **Fast tidy** (task Q2, 2026-12-13; `tools/tidy.mjs`). `tidy` still checks every source, but several at once (all hardware threads;
+  `RETREAT_TIDY_JOBS`), and skips a source whose inputs are unchanged since it last passed. Before, one clang-tidy process took 19-30 min
+  in the queue. **There is no selection by changed files:** a source's key is the content of everything clang-tidy reads for it (the source
+  and every include, from `clang-scan-deps`; its compile commands; the `.clang-tidy` files that apply; where the repository has files with
+  those names, or names asked by `__has_include`, so a new header that shadows one counts; clang-tidy.exe; the pinned LLVM; `tidy.mjs`).
+  So a header change re-checks its includers and a config, flag or tool change re-checks what it can affect, with no list of "wide"
+  headers to keep. Only passes are recorded. Response files and `ExtraArgs*` in a config are never cached. Checkout paths are
+  replaced in the key, so worktrees and queue clones share passes (`C:/retreat-tools/tidy-cache`, `RETREAT_TIDY_CACHE`; unused entries
+  go after 30 days; a cache error costs time, never the result). `tidy --no-cache` checks everything again: use it if a result is ever doubted.
+  CI has no cache and only gains the parallel run. **Measured** (engine, 214-230 sources, 12 threads, other sessions building): full without
+  a cache 436 s; nothing changed 14 s; one source changed 57 s wall (26 s tidy); a library header (3 includers) 95 s; `world.hpp` of
+  the engine api (66 includers) 93 s. Nearly all the cost is `clang-analyzer-*` on test files (`world_test.cpp`: 92 s, 3 s without it);
+  it stays, as dropping a check is not this tool's decision.
 - **`.clang-format` / `.clang-tidy`:** canonical in `cpp/`; every other repository keeps a copy at its root (tools search only upwards).
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
 - **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including
