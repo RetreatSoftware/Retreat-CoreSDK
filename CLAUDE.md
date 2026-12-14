@@ -75,6 +75,22 @@ checkout. An Opus advisor reviewed this.
   wasm test, which cannot see files) and every sequence matches bit for bit on `native-debug`, `native-release`, `native-asan`, `web-dev`,
   `web-release`. Rust tests replaced: listed at the top of `tests/rng_test.cpp`. The folder is `retreat_coresdk_rng/` (the naming rule), not the
   `cpp/retreat_rng/` of the task text.
+- **Native dependencies are built with clang-cl** (task T2, 2026-12-13; before, cl.exe built every port and mixing the two crashed, engine
+  `CLAUDE.md` "C++ toolchain"). `triplets/x64-windows-static-release.cmake` chain-loads `toolchains/clang-cl-port.cmake`: it names the pinned
+  LLVM's `clang-cl`/`lld-link`/`llvm-lib`, sets `CMAKE_NINJA_CMCLDEPS_RC OFF` (FreeType's `.rc`) and then **includes vcpkg's `windows.cmake`**,
+  whose `/MT /O2 /Z7` flags chain-loading would otherwise drop. It needs `_VCPKG_ROOT_DIR` in `CMAKE_TRY_COMPILE_PLATFORM_VARIABLES`. The triplet
+  also sets `VCPKG_LOAD_VCVARS_ENV ON`, passes `RETREAT_LLVM_ROOT` through untracked, and builds ports with `/GF-`.
+  - **What a rebuild depends on:** vcpkg hashes the triplet, the chain-loaded file (not what it includes: `toolchain.test.mjs` allows only
+    `windows.cmake`) and the bytes of `clang-cl.exe`, so an LLVM bump rebuilds everything and another install path does not. Never set
+    `VCPKG_DISABLE_COMPILER_TRACKING`. An MSVC patch update within toolset 14.52 no longer rebuilds (cl.exe is not hashed).
+    `cpp/cmake/.gitattributes` keeps triplets, toolchains and overlay ports LF: with CRLF checkouts two clones would not share packages.
+  - **Guard** (`tools/dependency_libs.mjs`, run by `cpp.mjs` after every native configure): every `vcpkg_installed` `.lib` is listed with
+    `llvm-nm`; a `@comp.id` symbol (cl.exe or ml64 object) or a pooled literal `??_C@` fails the build, naming the library. Import libraries of
+    prebuilt DLLs (DXC) are exempt. A port that calls `cl` by name or uses MSBuild is caught here.
+  - **Measured** (12-thread PC, other sessions idle or light): cold engine dependencies about 27 min, 3.1 GB of vcpkg build trees,
+    658 MB installed. The change rebuilds every native package once, and web packages once too (their host tools changed ABI).
+    For a long cold build, a second vcpkg clone at the pinned commit (`VCPKG_ROOT`) has its own lock and does not block other sessions; the
+    binary cache is shared.
 - **Overlay ports** (`cpp/cmake/vcpkg-ports/`): `dawn` (GLSL writer; engine `CLAUDE.md` "C++ renderer") and `usrsctp` (task U3, 2026-12-13:
   upstream patch 1330843, because 0.9.5.0 aborts a browser client's connection under packet loss; why and when to drop it: the port's
   `README.md`). Each has a test in `toolchain.test.mjs` that compares it with the pinned vcpkg's port.

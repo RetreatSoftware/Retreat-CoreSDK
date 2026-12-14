@@ -95,9 +95,9 @@ jobs:
         id: vcpkg-cache
         with:
           path: C:/vcpkg-binary-cache
-          key: vcpkg-${{ hashFiles('cpp/vcpkg.json', 'cpp/cmake/triplets/**', 'cpp/cmake/vcpkg-ports/**', 'cpp/toolchain.json') }}-${{ github.run_id }}
+          key: vcpkg-${{ hashFiles('cpp/vcpkg.json', 'cpp/cmake/triplets/**', 'cpp/cmake/toolchains/**', 'cpp/cmake/vcpkg-ports/**', 'cpp/toolchain.json') }}-${{ github.run_id }}
           restore-keys: |
-            vcpkg-${{ hashFiles('cpp/vcpkg.json', 'cpp/cmake/triplets/**', 'cpp/cmake/vcpkg-ports/**', 'cpp/toolchain.json') }}-
+            vcpkg-${{ hashFiles('cpp/vcpkg.json', 'cpp/cmake/triplets/**', 'cpp/cmake/toolchains/**', 'cpp/cmake/vcpkg-ports/**', 'cpp/toolchain.json') }}-
             vcpkg-
       - name: Count the cached packages
         shell: bash

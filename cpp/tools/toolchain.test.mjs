@@ -43,6 +43,17 @@ test("the vcpkg dependencies are built with the pinned MSVC toolset", async () =
   assert.ok(triplet.includes(`set(VCPKG_PLATFORM_TOOLSET_VERSION ${pins.msvc_toolset})`));
 });
 
+test("native dependencies are built with the pinned clang-cl, through a self-contained toolchain file", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const triplet = read("../cmake/triplets/x64-windows-static-release.cmake");
+  assert.ok(triplet.includes(`# LLVM ${pins.llvm}\n`), "the triplet names the pinned LLVM");
+  assert.ok(triplet.includes("toolchains/clang-cl-port.cmake"));
+  // vcpkg hashes the chain-loaded file but not what it includes: only vcpkg's own flags file may be included.
+  const includes = read("../cmake/toolchains/clang-cl-port.cmake").split("\n").filter((line) => /^\s*include\(/.test(line));
+  assert.deepEqual(includes, ['include("${_VCPKG_ROOT_DIR}/scripts/toolchains/windows.cmake")']);
+});
+
 test("the dawn overlay port is the pinned vcpkg's port plus the GLSL writer", async (context) => {
   const { readdirSync, readFileSync, existsSync } = await import("node:fs");
   const { join } = await import("node:path");

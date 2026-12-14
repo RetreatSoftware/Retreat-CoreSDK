@@ -1,2 +1,5 @@
-# One line ending for the overlay ports: vcpkg hashes their bytes, so CRLF checkouts would rebuild Dawn.
+# One line ending for everything vcpkg hashes (triplets, their toolchain files, overlay ports): it hashes the raw bytes,
+# so a CRLF checkout and an LF one would not share packages and each would rebuild Dawn.
+triplets/** text eol=lf
+toolchains/** text eol=lf
 vcpkg-ports/** text eol=lf

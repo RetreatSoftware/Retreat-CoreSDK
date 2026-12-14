@@ -34,9 +34,10 @@ function(retreat_apply_options target)
         target_link_options(${target} PUBLIC
             -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576)
     else()
-        # /GF- (no string pooling): a cl.exe-built dependency (every vcpkg port) and clang-cl code emit an
-        # equal string literal as one COMDAT; lld-link keeps cl.exe's less aligned copy, which clang reads
-        # with movaps, and the program crashes before main (found with libdatachannel, spike N).
+        # /GF- (no string pooling): the MSVC CRT and STL libraries are built by cl.exe, and they and clang-cl
+        # code would emit an equal string literal as one COMDAT; lld-link may keep cl.exe's less aligned copy,
+        # which clang reads with movaps (found with cl.exe-built dependencies, spike N). The vcpkg
+        # dependencies are built with clang-cl and /GF- too (triplets/x64-windows-static-release.cmake).
         # clang-cl: /W4 is -Wall -Wextra (its -Wall means -Weverything). /clang: options come after
         # any /fp: option, so contraction stays off. -gline-tables-only keeps build/ small and is
         # embedded in the object, which sccache can cache (a shared .pdb it cannot).

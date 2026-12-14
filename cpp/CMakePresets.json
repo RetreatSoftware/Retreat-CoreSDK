@@ -43,7 +43,7 @@
     {
       "name": "native-asan",
       "inherits": "native",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_FLAGS_DEBUG": "/O1", "RETREAT_SANITIZE": "ON" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "RETREAT_SANITIZE": "ON" }
     },
     {
       "name": "web-dev",

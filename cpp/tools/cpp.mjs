@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { checkDependencyLibs } from "./dependency_libs.mjs";
 import { foreignDependency, hashFolders, staleReason } from "./build_folder.mjs";
 import { DEFAULT_BASE, changedFiles } from "./changed_files.mjs";
 import { cppChanges, readTargets, requestTargetGraph, selectTests } from "./changed_tests.mjs";
@@ -133,8 +134,18 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     }
   };
 
+  /** Native dependencies are installed by the configure; fails before anything links a cl.exe-built one. */
+  const checkDependencyCompiler = (presetName) => {
+    if (!presetName.startsWith("native-")) return;
+    const problems = checkDependencyLibs(join(cppDir, "build", "vcpkg_installed", "native"), join(env.RETREAT_LLVM_ROOT, "bin"));
+    if (problems.length > 0) {
+      fail([...problems, "every native dependency must be built by clang-cl (CoreSDK cpp/cmake/triplets and toolchains/clang-cl-port.cmake)"].join("\ncpp: "));
+    }
+  };
+
   const build = (presetName) => {
     configure(presetName);
+    checkDependencyCompiler(presetName);
     checkDependencies(presetName);
     run("cmake", ["--build", "--preset", presetName]);
     checkDependencies(presetName);
@@ -169,6 +180,7 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     if (command === "test") run("ctest", ["--preset", preset]);
   } else if (command === "test-changed") {
     configure("native-debug");
+    checkDependencyCompiler("native-debug");
     const targets = readTargets(join(cppDir, "build", "native-debug"));
     const selected = changed && targets ? selectTests(changed, targets, cppName) : { all: true };
     if (selected.all) {
