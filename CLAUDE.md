@@ -42,7 +42,7 @@ checkout. An Opus advisor reviewed this.
 - **Bumping the pin takes two queue rounds:** submit the CoreSDK change first and wait for the pass, then `git pull --ff-only` and put the new
   `origin/main` commit in the consumer's `coresdk.pin` (never a local-only commit: the queue and CI fetch from GitHub), then submit the consumer.
 - **The shim** `scripts/cpp/cpp.mjs` is the same file in every repository (only `CPP_FOLDER` differs) and holds no logic besides finding CoreSDK, so
-  an old commit runs the tooling of its own pin. The tool is `cpp/tools/cpp.mjs`: `build|test <preset>`, `test-changed`, `format`, `format-check`,
+  an old commit runs the tooling of its own pin. The tool is `cpp/tools/cpp.mjs`: `build|test <preset>`, `test-changed`, `format`, `format-check` (files in batches under Windows' command-line limit, `tools/batches.mjs`),
   `tidy [--no-cache]`, `check-toolchain`, `sync-config`. It serves any repository's C++ folder (`main({ root, cppDir, coresdkCpp })`; tests: `cpp/tools/*.test.mjs`).
 - **Stale build folders:** a build folder configured from another source or build path (a moved queue clone) is deleted and configured again
   (`build_folder.mjs`); the stamp `retreat_toolchain.json` also holds the CoreSDK path, the presets and a hash of `cmake/{toolchains,triplets,vcpkg-ports}`,

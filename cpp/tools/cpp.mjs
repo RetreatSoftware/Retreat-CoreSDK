@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { batchesByLength } from "./batches.mjs";
 import { checkDependencyLibs } from "./dependency_libs.mjs";
 import { foreignDependency, hashFolders, staleReason } from "./build_folder.mjs";
 import { DEFAULT_BASE, changedFiles } from "./changed_files.mjs";
@@ -199,7 +200,9 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
       if (configProblem.length > 0) fail(configProblem.join("\ncpp: "));
     }
     const mode = command === "format" ? ["-i"] : ["--dry-run", "--Werror"];
-    run(join(llvmBin, "clang-format.exe"), [...mode, ...sources(["cpp", "hpp"])], root);
+    for (const files of batchesByLength(sources(["cpp", "hpp"]))) {
+      run(join(llvmBin, "clang-format.exe"), [...mode, ...files], root);
+    }
   } else if (command === "tidy") {
     // The compile database and the GoogleTest headers exist once native-debug is configured.
     configure("native-debug");
