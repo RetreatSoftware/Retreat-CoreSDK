@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cppChanges, selectTests } from "./changed_tests.mjs";
+import { addAlwaysTests, cppChanges, selectTests } from "./changed_tests.mjs";
 
 const target = (name, dir, dependencies = []) => ({ id: name, name, dir, dependencies });
 const targets = [
@@ -28,4 +28,11 @@ test("a change outside every library runs all tests", () => {
   for (const path of ["engine/CMakeLists.txt", "engine/CMakePresets.json", "engine/vcpkg.json", "engine/coresdk.pin", "engine/tools/toolchain.mjs"]) {
     assert.deepEqual(selectTests([path], targets, "engine"), { all: true }, path);
   }
+});
+
+test("the tests a repository always runs are added, and an unknown name fails", () => {
+  const targets = [{ name: "a_test" }, { name: "manifest_test" }];
+  assert.deepEqual(addAlwaysTests({ all: false, tests: ["a_test"] }, ["manifest_test"], targets), { all: false, tests: ["a_test", "manifest_test"] });
+  assert.deepEqual(addAlwaysTests({ all: true }, ["manifest_test"], targets), { all: true });
+  assert.throws(() => addAlwaysTests({ all: false, tests: [] }, ["gone_test"], targets), /gone_test/);
 });

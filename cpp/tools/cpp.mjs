@@ -18,9 +18,10 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { batchesByLength } from "./batches.mjs";
 import { checkDependencyLibs } from "./dependency_libs.mjs";
+import { rewriteWithLf, splitByLineEnding, unformattedAsLf } from "./line_endings.mjs";
 import { foreignDependency, hashFolders, staleReason } from "./build_folder.mjs";
 import { DEFAULT_BASE, changedFiles } from "./changed_files.mjs";
-import { cppChanges, readTargets, requestTargetGraph, selectTests } from "./changed_tests.mjs";
+import { addAlwaysTests, cppChanges, readAlwaysTests, readTargets, requestTargetGraph, selectTests } from "./changed_tests.mjs";
 import { runTidy } from "./tidy.mjs";
 import { buildEnvironment, probeToolchain, readPins, toolchainProblems } from "./toolchain.mjs";
 
@@ -183,7 +184,7 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     configure("native-debug");
     checkDependencyCompiler("native-debug");
     const targets = readTargets(join(cppDir, "build", "native-debug"));
-    const selected = changed && targets ? selectTests(changed, targets, cppName) : { all: true };
+    const selected = changed && targets ? addAlwaysTests(selectTests(changed, targets, cppName), readAlwaysTests(cppDir), targets) : { all: true };
     if (selected.all) {
       run("cmake", ["--build", "--preset", "native-debug"]);
       run("ctest", ["--preset", "native-debug"]);
@@ -199,9 +200,16 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
       const configProblem = configProblems();
       if (configProblem.length > 0) fail(configProblem.join("\ncpp: "));
     }
+    const clangFormat = join(llvmBin, "clang-format.exe");
+    const { lf, crlf } = splitByLineEnding(root, sources(["cpp", "hpp"]));
+    if (command === "format") rewriteWithLf(root, crlf);
     const mode = command === "format" ? ["-i"] : ["--dry-run", "--Werror"];
-    for (const files of batchesByLength(sources(["cpp", "hpp"]))) {
-      run(join(llvmBin, "clang-format.exe"), [...mode, ...files], root);
+    for (const files of batchesByLength(command === "format" ? [...lf, ...crlf] : lf)) {
+      run(clangFormat, [...mode, ...files], root);
+    }
+    if (command === "format-check") {
+      const unformatted = unformattedAsLf({ root, files: crlf, clangFormat, env });
+      if (unformatted.length > 0) fail(`not formatted (checked as LF; clang-format calls it <stdin>): ${unformatted.join(", ")}`);
     }
   } else if (command === "tidy") {
     // The compile database and the GoogleTest headers exist once native-debug is configured.

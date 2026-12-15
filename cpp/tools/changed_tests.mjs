@@ -48,6 +48,32 @@ export function selectTests(changed, targets, cppName) {
   return { all: false, tests: tests.map((target) => target.name).sort() };
 }
 
+/** The file (optional, in the C++ folder) listing test executables that run on every C++ change. */
+export const ALWAYS_TESTS_FILE = "always_tests.json";
+
+/**
+ * A test that reads files it does not link (Retreat-Modules' manifest check reads every module) cannot be found
+ * from the target graph, so its repository lists it in `ALWAYS_TESTS_FILE` (a JSON array of target names).
+ */
+export function readAlwaysTests(cppDir) {
+  const file = join(cppDir, ALWAYS_TESTS_FILE);
+  if (!existsSync(file)) return [];
+  let names = null;
+  try {
+    names = JSON.parse(readFileSync(file, "utf8"));
+  } catch {}
+  if (!Array.isArray(names) || !names.every((name) => typeof name === "string")) throw new Error(`${file} must be a JSON array of test target names`);
+  return names;
+}
+
+/** `selected` (of `selectTests`) plus the `always` tests; throws on a name no target has, so a rename cannot drop one. */
+export function addAlwaysTests(selected, always, targets) {
+  const unknown = always.filter((name) => !targets.some((target) => target.name === name));
+  if (unknown.length > 0) throw new Error(`${ALWAYS_TESTS_FILE} names no test target: ${unknown.join(", ")}; fix or remove the entry`);
+  if (selected.all) return selected;
+  return { all: false, tests: [...new Set([...selected.tests, ...always])].sort() };
+}
+
 /** The file that asks CMake to write the target graph at its next configure. */
 export function requestTargetGraph(buildDir) {
   return join(buildDir, ".cmake", "api", "v1", "query", "codemodel-v2");

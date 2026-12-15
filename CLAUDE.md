@@ -65,6 +65,13 @@ checkout. An Opus advisor reviewed this.
   it stays, as dropping a check is not this tool's decision.
 - **`.clang-format` / `.clang-tidy`:** canonical in `cpp/`; every other repository keeps a copy at its root (tools search only upwards).
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
+- **Line endings** (task Q3, 2026-12-14; `tools/line_endings.mjs`). The rule is root `../CLAUDE.md`, "C++ rules".
+  `.gitattributes` does not rewrite a file already checked out, so `format-check` passes each CRLF `.cpp`/`.hpp` to clang-format
+  as LF text on stdin (nothing is written: the check runs beside builds that read the files), and `format` rewrites it to LF.
+  Why not only the attributes: the queue's clones and older worktrees keep CRLF until a file changes.
+- **Tests that always run** (`changed_tests.mjs`): `test-changed` selects tests by the target graph, which cannot see a test
+  that reads files it does not link. A repository lists such test targets in `<C++ folder>/always_tests.json` (a JSON array);
+  they run on every C++ change, and a name no target has fails the run. Retreat-Modules lists its manifest check.
 - **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including
   `cpp_release_native` and `cpp_release_web` (`test native-release` / `web-release`): from risk medium, and at **low** when a changed file is under a
   `simulationMath` path (here `cpp/retreat_coresdk_rng/**`, `cpp/retreat_coresdk_math/**`, `cpp/cmake/**`, `cpp/toolchain.json`). CoreSDK's changes to tooling are risk **high**
