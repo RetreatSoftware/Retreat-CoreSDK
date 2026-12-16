@@ -47,6 +47,11 @@ checkout. An Opus advisor reviewed this.
 - **Stale build folders:** a build folder configured from another source or build path (a moved queue clone) is deleted and configured again
   (`build_folder.mjs`); the stamp `retreat_toolchain.json` also holds the CoreSDK path, the presets and a hash of `cmake/{toolchains,triplets,vcpkg-ports}`,
   so a pin bump or an edit under the override deletes the preset's build folder and configures again (CMake alone never re-reads a changed chainload toolchain or triplet, and `--fresh` keeps Ninja's `.ninja_deps` with the old absolute paths, which broke the queue clone's build: measured on the first engine submission).
+- **No vcpkg applocal step** (2026-12-16, after task MC): `cpp.mjs` configures with `-DVCPKG_APPLOCAL_DEPS=OFF` (`CONFIGURE_ARGS`). vcpkg's
+  `z-applocal` ran `vcpkg.exe` after every exe link; under parallel builds starting it failed with a Windows sharing violation, seen as
+  "The process cannot access the file because it is being used by another process" on a test link in queue runs and local builds (reproduced:
+  16 parallel loops, 51 of 8622 starts failed; linking never did). Nothing needs the step: the triplets are static and the engine's CMake copies
+  `dxcompiler.dll` / `dxil.dll` itself. A new runtime DLL is copied the same explicit way. No build retry: a lock that remains is a real failure.
 - **No sccache direct mode** (task U3, 2026-12-13): `cpp.mjs` sets `SCCACHE_DIRECT=false`. A direct hit replays the stored dependency file, so a
   checkout got the header paths of whoever compiled first: missed rebuilds, and in the queue clone "Filename longer than 260 characters". `build`
   also fails, naming the file, when a preset depends on another checkout's `build/vcpkg_installed`.

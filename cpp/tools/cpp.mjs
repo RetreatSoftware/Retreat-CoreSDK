@@ -26,6 +26,10 @@ import { runTidy } from "./tidy.mjs";
 import { buildEnvironment, probeToolchain, readPins, toolchainProblems } from "./toolchain.mjs";
 
 export const PRESETS = ["native-debug", "native-release", "native-asan", "web-dev", "web-release"];
+// vcpkg's post-build step (`vcpkg.exe z-applocal`, once per linked exe) is off. The triplets are static, and the few
+// DLLs there are (dxcompiler) are copied by the engine's CMake. Under parallel builds starting vcpkg.exe failed with a
+// Windows sharing violation and failed the link step ("being used by another process"; 51 of 8622 starts, 2026-12-16).
+export const CONFIGURE_ARGS = ["-DVCPKG_APPLOCAL_DEPS=OFF"];
 const CONFIG_FILES = [".clang-format", ".clang-tidy"];
 const USAGE = `usage: cpp.mjs build|test <${PRESETS.join("|")}> | test-changed [<base>] | format | format-check | tidy [--no-cache] | check-toolchain | sync-config`;
 
@@ -96,7 +100,7 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     const presetsHash = createHash("sha256").update(readFileSync(join(cppDir, "CMakePresets.json"))).digest("hex");
     // What a configure reads from CoreSDK before CMake itself runs: a change there is not seen by CMake.
     const coresdkHash = hashFolders([join(coresdkCpp, "cmake", "toolchains"), join(coresdkCpp, "cmake", "triplets"), join(coresdkCpp, "cmake", "vcpkg-ports")]);
-    const stamp = JSON.stringify({ ...pins, llvm_root: env.RETREAT_LLVM_ROOT, presets: presetsHash, coresdk_cpp: env.RETREAT_CORESDK_CPP, coresdk_files: coresdkHash });
+    const stamp = JSON.stringify({ ...pins, llvm_root: env.RETREAT_LLVM_ROOT, presets: presetsHash, coresdk_cpp: env.RETREAT_CORESDK_CPP, coresdk_files: coresdkHash, args: CONFIGURE_ARGS });
     const cachePath = join(buildDir, "CMakeCache.txt");
     const cacheText = existsSync(cachePath) ? readFileSync(cachePath, "utf8") : null;
     const stale = staleReason(cacheText, { sourceDir: cppDir, buildDir });
@@ -118,7 +122,7 @@ export async function main({ root, cppDir, coresdkCpp, argv }) {
     mkdirSync(dirname(query), { recursive: true });
     writeFileSync(query, "");
     console.log(`cpp: configuring ${presetName} (vcpkg installs here; it waits while another session's install holds the PC's lock)`);
-    run("cmake", ["--preset", presetName]);
+    run("cmake", ["--preset", presetName, ...CONFIGURE_ARGS]);
     mkdirSync(buildDir, { recursive: true });
     writeFileSync(stampFile, stamp);
   };
