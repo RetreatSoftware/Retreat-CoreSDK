@@ -1,4 +1,5 @@
-# Native build + tests and a wasm32 check on every push and pull request.
+# The automated tests on every push, and nothing else (the user's rule, 2026-12-17; root CLAUDE.md, "When to run
+# which checks"): no format, lint, wasm check, release build, snapshot, network or browser step.
 name: ci
 
 on:
@@ -19,16 +20,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
-
-  wasm32:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --workspace --target wasm32-unknown-unknown
 
   # The C++ build (cpp/, engine CLAUDE.md "C++ toolchain"), beside the Rust jobs until cutover. Windows, so
   # CI uses the same presets, clang-cl and MSVC STL as the PC. Versions come from cpp/toolchain.json;
@@ -112,12 +103,8 @@ jobs:
           cmd //c "C:\\vcpkg-pinned\\bootstrap-vcpkg.bat -disableMetrics"
       - run: node scripts/cpp/cpp.mjs check-toolchain
       - run: node --test cpp/tools/*.test.mjs
-      - run: node scripts/cpp/cpp.mjs format-check
-      - run: node scripts/cpp/cpp.mjs tidy
       - run: node scripts/cpp/cpp.mjs test native-debug
       - run: node scripts/cpp/cpp.mjs test web-dev
-      - run: node scripts/cpp/cpp.mjs test native-release
-      - run: node scripts/cpp/cpp.mjs test web-release
       # Saved only when something was built, or every run would upload the whole cache again.
       - name: Count the packages to save
         id: packages

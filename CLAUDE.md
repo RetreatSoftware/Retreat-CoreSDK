@@ -77,10 +77,9 @@ checkout. An Opus advisor reviewed this.
 - **Tests that always run** (`changed_tests.mjs`): `test-changed` selects tests by the target graph, which cannot see a test
   that reads files it does not link. A repository lists such test targets in `<C++ folder>/always_tests.json` (a JSON array);
   they run on every C++ change, and a name no target has fails the run. Retreat-Modules lists its manifest check.
-- **Check lanes:** `scripts/verify/all.mjs` = the Rust gates (test, clippy, wasm32; no `cargo fmt` gate: the frozen crate is not rustfmt-clean and CI never ran it), `node_tests` and `cppGates` (engine `scripts/checks/cpp_gates.mjs`), including
-  `cpp_release_native` and `cpp_release_web` (`test native-release` / `web-release`): from risk medium, and at **low** when a changed file is under a
-  `simulationMath` path (here `cpp/retreat_coresdk_rng/**`, `cpp/retreat_coresdk_math/**`, `cpp/cmake/**`, `cpp/toolchain.json`). CoreSDK's changes to tooling are risk **high**
-  (every repository depends on them). CI job `cpp` runs the same checks as the engine's, plus both release builds.
+- **Check lanes:** a check runs only the automated tests (the user's rule, 2026-12-17; root `CLAUDE.md`, "When to run which
+  checks"): `node_tests`, `cpp_native`, `cpp_web`, and the Rust `test` when a Rust input changed. The other gates of
+  `scripts/verify/all.mjs` (lint, wasm32, format, tidy, ASan, release) are tools run by name (`--only <gate>`). CI runs the same tests.
 - **`retreat_coresdk_rng`:** same algorithm and meaning as the Rust crate; `RetreatRng::from_seed/next_u64/next_f32/range_f32`, equality and copy (rollback
   snapshots it). Rust panics on an invalid `range_f32`; C++ returns `std::unexpected(RngError::InvalidRange)` without advancing the generator. The
   float rounding guard uses bit arithmetic for `next_down`, not libm. The test reads `migration/reference/rng_sequences.json` (embedded in the
