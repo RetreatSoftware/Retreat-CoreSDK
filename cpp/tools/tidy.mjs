@@ -139,13 +139,16 @@ function capture(executable, args, { cwd, env }) {
   });
 }
 
-/** `source path key -> every file its compile commands read`. A source clang-scan-deps fails on is left out. */
-async function scanDependencies({ scanDeps, entries, jobs, env }) {
+/**
+ * `source path key -> every file its compile commands read`. A source clang-scan-deps fails on is left out.
+ * `run` starts a program (`capture`; tests pass an in-process stand-in).
+ */
+export async function scanDependencies({ scanDeps, entries, jobs, env, run = capture }) {
   const folder = mkdtempSync(join(tmpdir(), "retreat-tidy-"));
   try {
     const database = join(folder, "compile_commands.json");
     writeFileSync(database, JSON.stringify(entries.map(asTidyCompiles)));
-    const result = await capture(scanDeps, [`-compilation-database=${database}`, "-format=make", "-j", String(jobs)], { cwd: folder, env });
+    const result = await run(scanDeps, [`-compilation-database=${database}`, "-format=make", "-j", String(jobs)], { cwd: folder, env });
     const dependencies = new Map();
     // Relative paths are relative to the compile command's folder; CMake writes one folder per database.
     const base = entries[0]?.directory ?? folder;
@@ -191,6 +194,16 @@ function repositoryPaths(root) {
   return null;
 }
 
+/**
+ * Runs clang-tidy (`clangTidy`, a command prefix) on one source of the database. `status` is its exit status;
+ * `found` is true when it failed or printed a warning or error (`output`).
+ */
+export async function tidyOneFile({ clangTidy, database, file, root, env, run = capture }) {
+  const result = await run(clangTidy[0], [...clangTidy.slice(1), "-p", database, ...TIDY_ARGS, file], { cwd: root, env });
+  const output = `${result.stdout}${result.stderr}`;
+  return { status: result.status, found: result.status !== 0 || /\b(warning|error):/.test(output), output };
+}
+
 async function inParallel(items, width, run) {
   let next = 0;
   const worker = async () => {
@@ -203,10 +216,15 @@ async function inParallel(items, width, run) {
  * Checks `files` (paths relative to `root`, each compiled by the database in `database`). Returns the files that
  * failed, after printing their findings. `useCache: false` checks every file and still records the passes.
  * RETREAT_TIDY_CACHE moves the cache, RETREAT_TIDY_JOBS sets how many files are checked at once.
+ * `tools` replaces parts for tests: `clangTidy` (command prefix), `scanDeps` (executable), `run(executable, args,
+ * { cwd, env })` (starts a program and resolves `{ status, stdout, stderr }`) and `repositoryPaths(root)` (the
+ * repository's files, null when unknown). The defaults are the pinned tools, real processes and git.
  */
 export async function runTidy({ root, database, files, llvmBin, llvmVersion, env, useCache = true, tools = {} }) {
   const clangTidy = tools.clangTidy ?? [join(llvmBin, "clang-tidy.exe")];
   const scanDeps = tools.scanDeps ?? join(llvmBin, "clang-scan-deps.exe");
+  const run = tools.run ?? capture;
+  const listRepository = tools.repositoryPaths ?? repositoryPaths;
   const cache = env.RETREAT_TIDY_CACHE || DEFAULT_CACHE;
   const jobs = Math.max(1, Number(env.RETREAT_TIDY_JOBS) || availableParallelism());
   const started = Date.now();
@@ -215,11 +233,11 @@ export async function runTidy({ root, database, files, llvmBin, llvmVersion, env
   const entries = JSON.parse(readFileSync(join(database, "compile_commands.json"), "utf8"))
     .filter((entry) => wanted.has(pathKey(resolve(entry.directory, entry.file))));
   const entriesOf = Map.groupBy(entries, (entry) => pathKey(resolve(entry.directory, entry.file)));
-  const dependencies = await scanDependencies({ scanDeps, entries, jobs, env });
+  const dependencies = await scanDependencies({ scanDeps, entries, jobs, env, run });
 
   const hashFile = fileHasher();
   const version = [llvmVersion, TIDY_ARGS, clangTidy.map((part) => (existsSync(part) ? hashFile(part) : part)), hashFile(fileURLToPath(import.meta.url))];
-  const paths = repositoryPaths(root);
+  const paths = listRepository(root);
   const repositoryFiles = paths && filesByName(paths);
   const keyOf = (file) => {
     const source = pathKey(join(root, file));
@@ -251,14 +269,12 @@ export async function runTidy({ root, database, files, llvmBin, llvmVersion, env
   const failed = [];
   await inParallel(toCheck, jobs, async ({ file, key }) => {
     const fileStarted = Date.now();
-    const result = await capture(clangTidy[0], [...clangTidy.slice(1), "-p", database, ...TIDY_ARGS, file], { cwd: root, env });
-    const output = `${result.stdout}${result.stderr}`;
-    const found = result.status !== 0 || /\b(warning|error):/.test(output);
+    const { status, found, output } = await tidyOneFile({ clangTidy, database, file, root, env, run });
     if (found) console.log(output.trimEnd());
-    if (result.status !== 0) failed.push(file);
+    if (status !== 0) failed.push(file);
     // Recorded only if nothing it reads changed while it was being checked.
     else if (!found && key && keyOf(file) === key) tryCache("record a pass", () => writeFileSync(join(cache, key), `${file}\n`));
-    console.log(`cpp: tidy ${result.status === 0 ? "ok  " : "FAIL"} ${((Date.now() - fileStarted) / 1000).toFixed(1)} s ${file}`);
+    console.log(`cpp: tidy ${status === 0 ? "ok  " : "FAIL"} ${((Date.now() - fileStarted) / 1000).toFixed(1)} s ${file}`);
   });
   prune(cache);
   console.log(`cpp: tidy finished in ${((Date.now() - started) / 1000).toFixed(1)} s${failed.length > 0 ? `, ${failed.length} file(s) failed: ${failed.sort().join(", ")}` : ""}`);

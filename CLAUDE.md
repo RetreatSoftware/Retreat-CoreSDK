@@ -68,6 +68,10 @@ checkout. An Opus advisor reviewed this.
   a cache 436 s; nothing changed 14 s; one source changed 57 s wall (26 s tidy); a library header (3 includers) 95 s; `world.hpp` of
   the engine api (66 includers) 93 s. Nearly all the cost is `clang-analyzer-*` on test files (`world_test.cpp`: 92 s, 3 s without it);
   it stays, as dropping a check is not this tool's decision.
+  **Tests** (`tidy.test.mjs`, each within 0.1 s, task Q4a 2026-12-17): the cache rules run `runTidy` with in-process
+  stand-ins for clang-scan-deps, clang-tidy and git (`tools.run`, `tools.repositoryPaths`; the defaults are the real
+  ones), one rule per test; the pinned clang-scan-deps (`scanDependencies`) and clang-tidy (`tidyOneFile`) run once
+  each on a tiny project. Before, one test ran the real tools seven times (about 2 s).
 - **`.clang-format` / `.clang-tidy`:** canonical in `cpp/`; every other repository keeps a copy at its root (tools search only upwards).
   `format-check` fails when a copy differs; `cpp.mjs sync-config` rewrites the copies.
 - **Line endings** (task Q3, 2026-12-14; `tools/line_endings.mjs`). The rule is root `../CLAUDE.md`, "C++ rules".
