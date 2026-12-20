@@ -1,4 +1,4 @@
-# Reference output from the frozen Rust `retreat_rng`
+# Reference output from the deleted Rust `retreat_rng`
 
 Rust commit: `c0baf38`. Used by task C1 (and E2 for `seed`-dependent behavior).
 

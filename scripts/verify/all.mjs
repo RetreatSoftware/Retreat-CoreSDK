@@ -2,12 +2,11 @@
 // The whole check of Retreat-CoreSDK (made from the engine's `scripts/checks/template/all.mjs` by task C1) (the check queue runs exactly `node scripts/verify/all.mjs`). Options and lanes: the
 // engine's `scripts/checks/run_checks.mjs`; gate fields: `scripts/checks/gate_list.mjs`.
 //
-//   node scripts/verify/all.mjs [--risk low|medium]     finished-task check
-//   node scripts/verify/all.mjs --fast                  formats and the tests of what changed
+//   node scripts/verify/all.mjs                         the automated tests
+//   node scripts/verify/all.mjs --fast                  the tests of what changed
 //
 // Its C++ gates use `scripts/cpp/cpp.mjs` (the shim; CoreSDK is its own CoreSDK) building in `cpp/build/`; the
 // node tests of the tooling are the `node_tests` gate. Check logs land in the gitignored `target/checks/`.
-// Release tests also run at low risk when the RNG, the shared CMake or the toolchain pins change (`simulationMath`).
 
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,23 +32,12 @@ function checksFolder() {
 const load = (file) => import(pathToFileURL(join(checksFolder(), file)).href);
 const { cppGates } = await load("cpp_gates.mjs");
 
-/** Where a change can alter the bits a simulation computes: the RNG, the compile flags, the pinned toolchain. */
-const SIMULATION_MATH = ["cpp/retreat_coresdk_rng/**", "cpp/retreat_coresdk_math/**", "cpp/cmake/**", "cpp/toolchain.json", "cpp/CMakePresets.json", "cpp/tools/toolchain.mjs", "migration/reference/rng_sequences.json"];
-
-/** The gates of the frozen Rust crate: skipped when no Rust input changed (engine `scripts/checks/rust_inputs.mjs`). */
-export const RUST_GATES = ["test", "clippy", "wasm32"];
-
 export const GATES = [
-  // No `cargo fmt` gate: the frozen Rust crate was never rustfmt-formatted (its CI never ran fmt) and Rust is frozen for
-  // the C++ migration (root CLAUDE.md), so formatting it would be an edit. CI runs `cargo test` and the wasm32 check only.
-  { name: "test", pool: "cargo", mode: "both", uses: ["target-debug"], run: ["cargo", "test", "--workspace"], fastArgs: ["--workspace"] },
-  { name: "clippy", pool: "cargo", uses: ["target-debug"], run: ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"] },
-  { name: "wasm32", pool: "cargo", mode: "both", uses: ["target-wasm32-debug"], run: ["cargo", "check", "--workspace", "--target", "wasm32-unknown-unknown"] },
   { name: "node_tests", pool: "tool", mode: "both", run: ["node", "--test", "cpp/tools/*.test.mjs"] },
-  ...cppGates({ simulationMath: SIMULATION_MATH, simulationFolders: ["cpp/retreat_coresdk_math"] }),
+  ...cppGates({ simulationFolders: ["cpp/retreat_coresdk_math"] }),
 ];
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
   const { runChecks } = await load("run_checks.mjs");
-  process.exit(await runChecks({ root: ROOT, entries: GATES, frozenRust: RUST_GATES, argv: process.argv.slice(2), title: "checks" }));
+  process.exit(await runChecks({ root: ROOT, entries: GATES, argv: process.argv.slice(2), title: "checks" }));
 }

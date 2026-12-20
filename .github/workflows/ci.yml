@@ -9,19 +9,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  native:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
-
-  # The C++ build (cpp/, engine CLAUDE.md "C++ toolchain"), beside the Rust jobs until cutover. Windows, so
+  # The C++ build (cpp/, engine CLAUDE.md "C++ toolchain"). Windows, so
   # CI uses the same presets, clang-cl and MSVC STL as the PC. Versions come from cpp/toolchain.json;
   # `cpp.mjs check-toolchain` fails the job when a pin below disagrees with it.
   cpp:
