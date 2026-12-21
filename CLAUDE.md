@@ -17,7 +17,7 @@ repository ("C++ tooling" below). Do not implement anything beyond what is expli
 - `cpp/` — the C++ side: `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `toolchain.json` (the pins of the whole PC), the canonical
   `.clang-format` and `.clang-tidy`, `cmake/` (`retreat_targets.cmake`, `toolchains/`, `triplets/`, `vcpkg-ports/`), `tools/` (`cpp.mjs` and its
   parts, with their `*.test.mjs`) and one folder per library: `retreat_coresdk_rng/` (SplitMix64, `retreat::coresdk_rng::RetreatRng`) and `retreat_coresdk_math/` (deterministic math, below).
-- `scripts/cpp/cpp.mjs` (the shim), `scripts/verify/all.mjs` (the whole check, run by the check queue), `migration/reference/` (golden output of the
+- `scripts/cpp/cpp.mjs` (the shim), `scripts/verify/all.mjs` (the whole check), `migration/reference/` (golden output of the
   deleted Rust crate, captured by task G; `rng_sequences.json` is read by the C++ RNG test).
 
 ## C++ tooling (decided by task C1, 2026-12-11; the C++ rules are root `../CLAUDE.md`, "C++ rules")
@@ -33,9 +33,9 @@ checkout. An Opus advisor reviewed this.
   CoreSDK from one path (one sccache entry). `cpp.mjs` passes the folder as `RETREAT_CORESDK_CPP` (presets: triplets, overlay ports, chainload
   toolchain) and the repository's `retreat_deps.cmake` sets `FETCHCONTENT_SOURCE_DIR_RETREAT_CORESDK` to it, so the one checkout feeds both.
 - **Local override:** `RETREAT_CORESDK_DIR=<a CoreSDK checkout>` replaces the pin for development (a CoreSDK edit needs no push to be tried).
-  Every run prints it; `queue_submit.mjs` refuses while it is set.
-- **Bumping the pin takes two queue rounds:** submit the CoreSDK change first and wait for the pass, then `git pull --ff-only` and put the new
-  `origin/main` commit in the consumer's `coresdk.pin` (never a local-only commit: the queue and CI fetch from GitHub), then submit the consumer.
+  Every run prints it; never push a commit tested with it set (the pin is what CI tests).
+- **Bumping the pin takes two pushes:** push the CoreSDK change first (tests passing), then put that `origin/main` commit in the consumer's
+  `coresdk.pin` (never a local-only commit: CI fetches from GitHub), then push the consumer.
 - **The shim** `scripts/cpp/cpp.mjs` is the same file in every repository (only `CPP_FOLDER` differs) and holds no logic besides finding CoreSDK, so
   an old commit runs the tooling of its own pin. The tool is `cpp/tools/cpp.mjs`: `build|test <preset>`, `test-changed`, `format`, `format-check` (files in batches under Windows' command-line limit, `tools/batches.mjs`),
   `tidy [--no-cache]`, `check-toolchain`, `sync-config`. It serves any repository's C++ folder (`main({ root, cppDir, coresdkCpp })`; tests: `cpp/tools/*.test.mjs`).
